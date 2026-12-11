@@ -1,6 +1,8 @@
+import { ModelViewer } from '@/components/three/ModelViewer';
+import { SaunaDrawing } from '@/components/three/SaunaDrawing';
 import { ExampleTag } from '@/components/ui/ExampleTag';
 import { Section } from '@/components/ui/Section';
-import { saunas, staveCount, type BarrelSauna } from '@/data/saunas';
+import { saunas, staveCount, type Sauna } from '@/data/saunas';
 import { site } from '@/data/site';
 
 const { labels, specs, units, heaters } = site;
@@ -20,7 +22,7 @@ function pieces(count: number) {
   return `${count}${nbsp}${units.pieces}`;
 }
 
-function rows(sauna: BarrelSauna): [string, string][] {
+function rows(sauna: Sauna): [string, string][] {
   const door = size(sauna.door.width, sauna.door.height);
   return [
     [specs.outerDiameter, `Ø${nbsp}${mm(sauna.outerDiameter)}`],
@@ -38,13 +40,24 @@ function rows(sauna: BarrelSauna): [string, string][] {
   ];
 }
 
-export function Models() {
+type Props = {
+  variant: 'a' | 'b';
+};
+
+export function Models({ variant }: Props) {
   return (
     <Section {...site.sections.models}>
       <ul className="grid-site gap-y-12">
         {saunas.map((sauna) => (
           // Subgrid puts the value column on the page grid, so it aligns with the other sections.
           <li key={sauna.id} data-reveal className="col-span-4 grid grid-cols-subgrid md:col-span-6 lg:col-span-4">
+            {variant === 'b' && (
+              <div className="col-span-full mb-6">
+                <ModelViewer sauna={sauna}>
+                  <SaunaDrawing sauna={sauna} />
+                </ModelViewer>
+              </div>
+            )}
             <div className="col-span-full flex items-baseline justify-between gap-4">
               <h3 className="type-h3">{sauna.name}</h3>
               {sauna.example && <ExampleTag />}

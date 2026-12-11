@@ -21,6 +21,7 @@ export const site = {
     socials: 'Сошиал',
     glass: 'шилтэй',
     none: 'Байхгүй',
+    rotate: 'Эргүүлж харах',
   },
   specs: {
     outerDiameter: 'Гадна диаметр',
