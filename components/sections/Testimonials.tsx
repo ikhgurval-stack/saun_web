@@ -12,7 +12,6 @@ export function Testimonials() {
             <figure className="flex h-full flex-col items-start gap-4 border-t border-line pt-6">
               {testimonial.example && <ExampleTag />}
               <blockquote className="type-lead">{testimonial.text}</blockquote>
-              {/* Pushed down so captions line up across cards of different lengths. */}
               <figcaption className="type-small mt-auto text-muted">
                 {testimonial.author}, {testimonial.location}
               </figcaption>

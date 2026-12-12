@@ -11,8 +11,10 @@ const variants = {
   secondary: 'border border-ink text-ink hover:bg-ink hover:text-paper',
 };
 
+/**
+ * Holboosiig tovch helbereer haruulna. Gadaad holboos (Messenger) shine tab-d neegdeh tul sait ard ni neelttei uldene.
+ */
 export function Button({ href, variant = 'primary', children }: Props) {
-  // Messenger opens in a new tab so the site stays open behind it.
   const external = href.startsWith('http');
   return (
     <a

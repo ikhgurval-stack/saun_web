@@ -24,7 +24,6 @@ export function About() {
               </dt>
               <dd className="flex items-baseline gap-2">
                 <span className="type-h2 font-mono">{stat.value}</span>
-                {/* Fixed width so the numbers line up whatever the unit's length. */}
                 <span className="type-small w-12">{stat.unit}</span>
               </dd>
             </div>

@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { Sauna } from '@/data/saunas';
 import { saunaLayout } from '@/data/saunaLayout';
+import { cssColor } from './colors';
 
 export type Palette = { wood: Color; steel: Color; glass: Color; heater: Color; edge: Color };
 
@@ -22,25 +23,37 @@ type Layout = ReturnType<typeof saunaLayout>;
 type Rect = { x0: number; x1: number; y0: number; y1: number };
 type Vec3 = [number, number, number];
 
-// The data is in millimetres, the scene in metres.
 const m = (mm: number) => mm / 1000;
-// Joints between parts are outlined; the small facets of curved faces are not.
 const edgeAngle = 20;
 
+/**
+ * Torhon saunii materialiin ongo, CSS huvisagchaas.
+ */
+export function readPalette(): Palette {
+  return {
+    wood: cssColor('--color-wood'),
+    steel: cssColor('--color-line'),
+    glass: cssColor('--color-paper'),
+    heater: cssColor('--color-ink'),
+    edge: cssColor('--color-ink'),
+  };
+}
+
+/**
+ * Neg banz: R ba R − zuzaan radiustai, 2π/n ontsogtei tsagirgan sektor, urtaar ni shahsan.
+ * Gadna gadarguu yg R deer tul diametr ogogdoltei millimetr hurtel taarna.
+ */
 function staveGeometry(layout: Layout, length: number) {
   const half = layout.staves.angle / 2;
   const shape = new Shape()
     .absarc(0, 0, m(layout.radius), -half, half, false)
     .absarc(0, 0, m(layout.innerRadius), half, -half, true);
-  // An even number of segments puts a vertex at the stave's centre, so the bottom stave
-  // touches the ground exactly.
   return new ExtrudeGeometry(shape, { depth: m(length), bevelEnabled: false, curveSegments: 2 });
 }
 
 function wallGeometry(layout: Layout, opening: Rect | null) {
   const shape = new Shape().absarc(0, 0, m(layout.innerRadius), 0, 2 * Math.PI, false);
   if (opening) {
-    // The wall is drawn around the barrel's axis, so the opening is moved down by the radius.
     const y0 = m(opening.y0 - layout.radius);
     const y1 = m(opening.y1 - layout.radius);
     shape.holes.push(
@@ -59,16 +72,37 @@ function box(width: number, height: number, depth: number) {
   return new BoxGeometry(m(width), m(height), m(depth));
 }
 
+function pipe(diameter: number, height: number) {
+  return new CylinderGeometry(m(diameter / 2), m(diameter / 2), m(height), 32);
+}
+
+/**
+ * Zagvariin buh geometry-g saunaLayout-aas uusgene. Yndangiin deevrees deeshih hesgiig nevtelj garah banzand ni
+ * zalgadag tul A-d banztaigaa hamt zadarch, oor ed angiig nevt garahgui.
+ */
 function buildParts(sauna: Sauna) {
   const layout = saunaLayout(sauna);
   const { walls, interior, floor, door, heater, chimney, bands } = layout;
   const axis = m(layout.radius);
   const middle = (a: number, b: number) => m((a + b) / 2);
   const doorThickness = layout.glassDoor ? layout.glassThickness : layout.board;
+  const staveAngles = Array.from({ length: layout.staves.count }, (_, i) => layout.staves.first + i * layout.staves.angle);
+
+  const roofPipe = chimney && (() => {
+    const angle = staveAngles[chimney.stave];
+    const x = m(chimney.x);
+    const y = middle(chimney.roofInner, chimney.y1) - axis;
+    return {
+      stave: chimney.stave,
+      geometry: pipe(chimney.diameter, chimney.y1 - chimney.roofInner),
+      position: [x * Math.cos(angle) + y * Math.sin(angle), -x * Math.sin(angle) + y * Math.cos(angle), m(chimney.z)] as Vec3,
+      rotation: -angle,
+    };
+  })();
 
   return {
     axis,
-    staveAngles: Array.from({ length: layout.staves.count }, (_, i) => layout.staves.first + i * layout.staves.angle),
+    staveAngles,
     stave: staveGeometry(layout, sauna.length),
     band: new CylinderGeometry(m(bands.outerRadius), m(bands.outerRadius), m(bands.width), 128, 1, true),
     bandPositions: bands.z.map((z): Vec3 => [0, axis, m(z)]),
@@ -94,10 +128,11 @@ function buildParts(sauna: Sauna) {
       geometry: box(heater.x1 - heater.x0, heater.y1 - heater.y0, heater.z1 - heater.z0),
       position: [middle(heater.x0, heater.x1), middle(heater.y0, heater.y1), middle(heater.z0, heater.z1)] as Vec3,
     },
-    chimney: chimney && {
-      geometry: new CylinderGeometry(m(chimney.diameter / 2), m(chimney.diameter / 2), m(chimney.y1 - chimney.y0), 32),
-      position: [m(chimney.x), middle(chimney.y0, chimney.y1), m(chimney.z)] as Vec3,
+    flue: chimney && {
+      geometry: pipe(chimney.diameter, chimney.roofInner - chimney.y0),
+      position: [m(chimney.x), middle(chimney.y0, chimney.roofInner), m(chimney.z)] as Vec3,
     },
+    roofPipe,
   };
 }
 
@@ -111,8 +146,10 @@ function Outlined({ geometry, material, edge }: { geometry: BoxGeometry | Extrud
   );
 }
 
-// Parts are grouped in the order variant A takes the sauna apart:
-// staves, bands, end walls with door and window, benches, heater.
+/**
+ * Parametrt torhon saun; ogogdliin neg toog oorchlohod buheldee taaran shinechlegdene. Ed angiud staves, bands,
+ * walls, floor, benches, heater nertei bulegt huvaagdsan; A zadrahdaa edgeeriig nereer ni olno.
+ */
 export function BarrelSauna({ sauna, palette }: { sauna: Sauna; palette: Palette }) {
   const parts = useMemo(() => buildParts(sauna), [sauna]);
   const materials = useMemo(
@@ -125,14 +162,22 @@ export function BarrelSauna({ sauna, palette }: { sauna: Sauna; palette: Palette
     }),
     [palette],
   );
+  const { roofPipe } = parts;
 
   return (
-    // Centred along its length so the sauna turns around its middle.
     <group position={[0, 0, -m(sauna.length) / 2]}>
       <group name="staves" position={[0, parts.axis, 0]}>
         {parts.staveAngles.map((angle, i) => (
           <group key={i} rotation={[0, 0, angle]}>
             <Outlined geometry={parts.stave} material={materials.wood} edge={materials.edge} />
+            {roofPipe?.stave === i && (
+              <mesh
+                geometry={roofPipe.geometry}
+                material={materials.steel}
+                position={roofPipe.position}
+                rotation={[0, 0, roofPipe.rotation]}
+              />
+            )}
           </group>
         ))}
       </group>
@@ -158,10 +203,11 @@ export function BarrelSauna({ sauna, palette }: { sauna: Sauna; palette: Palette
         {parts.window && <mesh geometry={parts.window.geometry} material={materials.glass} position={parts.window.position} />}
       </group>
 
+      <group name="floor" position={parts.floor.position}>
+        <Outlined geometry={parts.floor.geometry} material={materials.wood} edge={materials.edge} />
+      </group>
+
       <group name="benches">
-        <group position={parts.floor.position}>
-          <Outlined geometry={parts.floor.geometry} material={materials.wood} edge={materials.edge} />
-        </group>
         {parts.benches.map((bench, i) => (
           <group key={i} position={bench.position}>
             <Outlined geometry={bench.geometry} material={materials.wood} edge={materials.edge} />
@@ -171,9 +217,7 @@ export function BarrelSauna({ sauna, palette }: { sauna: Sauna; palette: Palette
 
       <group name="heater">
         <mesh geometry={parts.heater.geometry} material={materials.heater} position={parts.heater.position} />
-        {parts.chimney && (
-          <mesh geometry={parts.chimney.geometry} material={materials.steel} position={parts.chimney.position} />
-        )}
+        {parts.flue && <mesh geometry={parts.flue.geometry} material={materials.steel} position={parts.flue.position} />}
       </group>
     </group>
   );

@@ -1,6 +1,10 @@
 import { Container } from '@/components/ui/Container';
 import { site } from '@/data/site';
 
+/**
+ * Huvilbar songoh nuur. Engiin <a> holboos: huvilbar bur tusdaa sait tul buten achaalalt zov, Next-iin prefetch
+ * Windows deer build hiihed 404 ogdog.
+ */
 export default function Home() {
   const { chooser } = site;
   return (
@@ -14,10 +18,7 @@ export default function Home() {
         </div>
         <ul className="grid-site mt-12 gap-y-4">
           {chooser.variants.map((variant) => (
-            <li key={variant.href} className="col-span-4 md:col-span-6">
-              {/* A plain link on purpose: the two variants are separate sites, so a full page load
-                  is right, and there is no router prefetch (its static-export file names break
-                  when the site is built on Windows). */}
+            <li key={variant.href} className="col-span-4 md:col-span-6 lg:col-span-4">
               <a
                 href={variant.href}
                 className="flex h-full flex-col gap-4 border border-line p-6 transition-colors hover:border-ink md:p-8"

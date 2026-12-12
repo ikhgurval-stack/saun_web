@@ -3,19 +3,16 @@
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { Color } from 'three';
 import { saunas, type Sauna } from '@/data/saunas';
 import { saunaLayout } from '@/data/saunaLayout';
-import { BarrelSauna, type Palette } from './BarrelSauna';
+import { BarrelSauna, readPalette } from './BarrelSauna';
+import { maxPixelRatio } from './webgl';
 
 const m = (mm: number) => mm / 1000;
 const fov = 30;
-// Only the turn around the vertical axis is free; a vertical drag stays with the page.
 const polar = (70 * Math.PI) / 180;
 const azimuth = (35 * Math.PI) / 180;
 
-// One camera distance for every model keeps them all at the same scale. The bounding sphere
-// of the largest model fits the view from any side the sauna can be turned to.
 const distance =
   Math.max(
     ...saunas.map((sauna) => {
@@ -24,22 +21,10 @@ const distance =
     }),
   ) / Math.sin(((fov / 2) * Math.PI) / 180);
 
-// The 3D colours come from the same CSS variables as the rest of the site.
-function readPalette(): Palette {
-  const css = getComputedStyle(document.documentElement);
-  const color = (name: string) => new Color(css.getPropertyValue(name).trim());
-  return {
-    wood: color('--color-wood'),
-    steel: color('--color-line'),
-    glass: color('--color-paper'),
-    heater: color('--color-ink'),
-    edge: color('--color-ink'),
-  };
-}
-
-// Turns the sauna by dragging sideways. The controls are attached to the canvas itself so that
-// its touch-action can be set: OrbitControls blocks every touch gesture on its element, and a
-// vertical swipe on a phone must keep scrolling the page.
+/**
+ * Saunag hajuu tiish chirj erguulne. OrbitControls element deeree buh touch hodolgooniig haadag tul canvas-d
+ * pan-y tavij, utsan deer bosoo guilgeltiig huudsand butsaana.
+ */
 function TurnControls({ centre, damping }: { centre: number; damping: boolean }) {
   const canvas = useThree((state) => state.gl.domElement);
   useEffect(() => {
@@ -63,6 +48,10 @@ type Props = {
   onReady: () => void;
 };
 
+/**
+ * B huvilbariin jijig 3D. Kameriin zai buh zagvart ijil (hamgiin tom zagvariin hureeleh bombortsgoor) tul neg
+ * masshtabaar haragdaj, erguulsen ch kadraas garahgui. frameloop demand tul hodlohgui ued GPU ajillahgui.
+ */
 export function SaunaScene({ sauna, onReady }: Props) {
   const palette = useMemo(readPalette, []);
   const centre = m(saunaLayout(sauna).height / 2);
@@ -77,7 +66,7 @@ export function SaunaScene({ sauna, onReady }: Props) {
   };
 
   return (
-    <Canvas flat frameloop="demand" dpr={[1, 2]} camera={camera} onCreated={onReady}>
+    <Canvas flat frameloop="demand" dpr={[1, maxPixelRatio()]} resize={{ scroll: false }} camera={camera} onCreated={onReady}>
       <ambientLight intensity={1.6} />
       <directionalLight position={[4, 8, 6]} intensity={2.4} />
       <BarrelSauna sauna={sauna} palette={palette} />

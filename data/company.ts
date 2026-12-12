@@ -11,8 +11,9 @@ export type Company = {
 export type Hero = {
   title: string;
   text: string;
-  // The large photo of variant B, e.g. { src: '/images/hero.webp', alt: '…' }.
   image?: { src: string; alt: string };
+  model: string;
+  room: string;
   example?: boolean;
 };
 
@@ -47,6 +48,8 @@ export const phoneHref = `tel:${company.phone.replace(/\s/g, '')}`;
 export const hero: Hero = {
   title: 'Миллиметр бүрийг тооцоолсон торхон саун',
   text: 'Талбайн тань хэмжээнд тааруулж зураг төсөл гаргаад, өөрсдийн цехэд хийж, газар дээр нь угсарна.',
+  model: 'ts-30',
+  room: 'corner-2000',
   example: true,
 };
 

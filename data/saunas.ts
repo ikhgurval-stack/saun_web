@@ -1,44 +1,39 @@
 export type Heater = 'electric' | 'wood';
 
-// Millimetres everywhere: drawings and labels print these exact numbers.
 export type Sauna = {
   id: string;
   name: string;
   outerDiameter: number;
-  // Includes the porch: the staves run past the front wall to roof it.
   length: number;
   staveThickness: number;
   staveWidth: number;
   bandCount: number;
   door: { width: number; height: number; glass: boolean };
-  // In the back wall; sill is the height of its lower edge above the floor.
   window: { width: number; height: number; sill: number } | null;
-  // Bench tops, measured from the floor.
   benchHeights: number[];
   heater: Heater;
-  // Height is measured above the top of the barrel.
   chimney: { diameter: number; height: number } | null;
   porchLength: number;
   wood: string;
   example?: boolean;
 };
 
-// Details that every model shares and the 3D model needs, but the client has not confirmed yet.
 export type Construction = {
-  // Top of the floor above the ground under the barrel.
   floorHeight: number;
   benchDepth: number;
   benchThickness: number;
   bandWidth: number;
   bandThickness: number;
   glassThickness: number;
-  // Clearance from the heater to the door opening and to the front wall.
   heaterGap: number;
   heaters: Record<Heater, { width: number; depth: number; height: number }>;
   example?: boolean;
 };
 
-// Rounded so that whole staves close the circle; each stave's real width adapts slightly.
+/**
+ * Torhnii toirgiig buten haah banznii too: round(π · D / banznii orgon).
+ * Booronhiildog tul banz buriin bodit orgon baga zereg oorchlogdono.
+ */
 export function staveCount(sauna: Sauna) {
   return Math.round((Math.PI * sauna.outerDiameter) / sauna.staveWidth);
 }

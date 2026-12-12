@@ -3,7 +3,6 @@ export type Project = {
   title: string;
   location: string;
   year: number;
-  // Path under public/images, e.g. '/images/projects/terelj.webp'.
   image?: string;
   example?: boolean;
 };

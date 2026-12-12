@@ -4,7 +4,9 @@ import { Section } from '@/components/ui/Section';
 import { projects } from '@/data/projects';
 import { site } from '@/data/site';
 
-// Shown until the client sends photos: the cross is the drawing convention for "image goes here".
+/**
+ * Zurag ireh hurtel zagalmai temdeg haruulna: tehnikiin zurgand "end zurag orno" gesen ulamjlalt temdeg.
+ */
 function PhotoPlaceholder() {
   return (
     <>

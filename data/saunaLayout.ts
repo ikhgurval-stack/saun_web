@@ -2,15 +2,14 @@ import { construction, staveCount, type Sauna } from './saunas';
 
 type Rect = { x0: number; x1: number; y0: number; y1: number };
 
-// Every part of a barrel sauna in millimetres, derived only from its parameters, so that the
-// 3D model, the drawings and the dimension lines can never disagree.
-// Axes: x across the barrel (0 on its axis, negative on the left when facing the door),
-// y up (0 on the ground under the barrel), z along it (0 at the back end, length at the front end).
+/**
+ * Torhon saunii buh ed angiin bairlaliig mm-eer parametrees ni tootsoolno (x hondlon, y deesh, z urtaar).
+ * 3D, zurag, hemjeenii shugam bugd uuniig hereglene; buteeh bolomjgui ogogdol irvel build zogsono.
+ */
 export function saunaLayout(sauna: Sauna) {
   const { floorHeight, benchDepth, benchThickness, heaterGap } = construction;
   const radius = sauna.outerDiameter / 2;
   const innerRadius = radius - sauna.staveThickness;
-  // The end walls and the floor are made of the same boards as the staves.
   const board = sauna.staveThickness;
 
   const insideWidth = (y: number) => 2 * Math.sqrt(Math.max(0, innerRadius ** 2 - (y - radius) ** 2));
@@ -22,7 +21,6 @@ export function saunaLayout(sauna: Sauna) {
   const staves = {
     count,
     angle: (2 * Math.PI) / count,
-    // The first stave is centred under the barrel, which keeps every model symmetric.
     first: -Math.PI / 2,
   };
 
@@ -53,7 +51,6 @@ export function saunaLayout(sauna: Sauna) {
     y1: floorHeight + sauna.window.sill + sauna.window.height,
   };
 
-  // The highest bench stands against the back wall, each lower one in front of it.
   const benches = [...sauna.benchHeights]
     .sort((a, b) => b - a)
     .map((height, i) => {
@@ -74,7 +71,6 @@ export function saunaLayout(sauna: Sauna) {
     z: Array.from({ length: sauna.bandCount }, (_, i) => ((i + 0.5) * sauna.length) / sauna.bandCount),
   };
 
-  // The heater stands on the floor beside the door, against the front wall.
   const heaterSize = construction.heaters[sauna.heater];
   const heater = {
     x0: door.x0 - heaterGap - heaterSize.width,
@@ -85,16 +81,20 @@ export function saunaLayout(sauna: Sauna) {
     z1: interior.z1 - heaterGap,
   };
 
+  const chimneyX = (heater.x0 + heater.x1) / 2;
+  const roofOuter = radius + Math.sqrt(radius ** 2 - chimneyX ** 2);
+  const exitAngle = Math.atan2(roofOuter - radius, chimneyX);
   const chimney = sauna.chimney && {
-    x: (heater.x0 + heater.x1) / 2,
+    x: chimneyX,
     z: (heater.z0 + heater.z1) / 2,
     diameter: sauna.chimney.diameter,
     y0: heater.y1,
     y1: 2 * radius + sauna.chimney.height,
+    roofInner: radius + Math.sqrt(innerRadius ** 2 - chimneyX ** 2),
+    roofOuter,
+    stave: (((Math.round((exitAngle - staves.first) / staves.angle)) % count) + count) % count,
   };
 
-  // Wrong proportions are the biggest risk of this project, so data that cannot be built
-  // stops the build instead of being drawn.
   const problems = [
     interior.z1 <= interior.z0 && 'the porch leaves no room inside',
     floor.width === 0 && 'the floor is below the staves',

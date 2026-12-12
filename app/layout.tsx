@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { company, hero } from '@/data/company';
 import './globals.css';
 
-// Mongolian Ө and Ү are in the cyrillic-ext subset, not in cyrillic.
 const sans = IBM_Plex_Sans({
   subsets: ['latin', 'cyrillic', 'cyrillic-ext'],
   weight: ['400', '500'],
@@ -22,6 +21,10 @@ export const metadata: Metadata = {
   description: hero.text,
 };
 
+/**
+ * Buh huudasnii undes: font, hel, ongo. Mongol o, u useg (U+04E8, U+04AE) cyrillic bish cyrillic-ext bagtsad
+ * baidag tul hoyuulang ni achaalna.
+ */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="mn" className={`${sans.variable} ${mono.variable}`}>

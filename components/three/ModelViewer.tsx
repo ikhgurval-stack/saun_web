@@ -4,27 +4,19 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sauna } from '@/data/saunas';
 import { site } from '@/data/site';
+import { canRender3D } from './webgl';
 
 const SaunaScene = dynamic(() => import('./SaunaScene').then((module) => module.SaunaScene), { ssr: false });
 
-// Devices that would render WebGL in software report a "major performance caveat";
-// they keep the drawing instead of the 3D model.
-let capable: boolean | undefined;
-function canRender3D() {
-  if (capable === undefined) {
-    const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
-    capable = gl !== null;
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  }
-  return capable;
-}
-
 type Props = {
   sauna: Sauna;
-  // The drawing shown until the 3D model is ready, and instead of it where 3D is not possible.
   children: ReactNode;
 };
 
+/**
+ * B-giin zagvariin kartand 3D-g lazy achaalna: ehleed tehnikiin zurag (children), kart delgetsend oirtoh ued
+ * 3D-iin kodiig tataj, ehnii frame belen bolmogts zoolon shiljine. 3D bolomjgui bol zurag uldene.
+ */
 export function ModelViewer({ sauna, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState(false);
@@ -33,7 +25,6 @@ export function ModelViewer({ sauna, children }: Props) {
   useEffect(() => {
     const element = box.current;
     if (!element || !canRender3D()) return;
-    // Starts loading shortly before the viewer scrolls into view, never with the first screen.
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
