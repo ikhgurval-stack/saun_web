@@ -13,6 +13,7 @@ export type Room = {
     airGap: number;
     lining: number;
   };
+  batten: { width: number; maxSpacing: number };
   liningBoardWidth: number;
   tiers: { height: number; depth: number }[];
   benchThickness: number;
@@ -40,6 +41,7 @@ export const rooms: Room[] = [
     depth: 1800,
     height: 2200,
     layers: { frame: 50, insulation: 50, foil: 0.2, airGap: 20, lining: 15 },
+    batten: { width: 50, maxSpacing: 600 },
     liningBoardWidth: 96,
     tiers: [
       { height: 900, depth: 600 },

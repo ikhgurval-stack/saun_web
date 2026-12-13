@@ -4,14 +4,25 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { MathUtils, Mesh, Vector3, type AmbientLight, type Group, type MeshStandardMaterial, type Object3D, type PerspectiveCamera } from 'three';
+import {
+  InstancedMesh,
+  MathUtils,
+  Matrix4,
+  Mesh,
+  Vector3,
+  type AmbientLight,
+  type Group,
+  type MeshStandardMaterial,
+  type Object3D,
+  type PerspectiveCamera,
+} from 'three';
 import { mm } from '@/components/ui/format';
 import type { Room } from '@/data/rooms';
-import { roomLayout, type Surface } from '@/data/roomLayout';
+import { roomLayout } from '@/data/roomLayout';
 import { site } from '@/data/site';
 import { cssColor } from './colors';
 import { DimensionLine } from './DimensionLine';
-import { SaunaRoom, type Grow, type RoomPalette } from './SaunaRoom';
+import { SaunaRoom, type Grow, type PieceShape, type RoomPalette } from './SaunaRoom';
 import { maxPixelRatio } from './webgl';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -19,8 +30,11 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 
 type Vec3 = [number, number, number];
 type Pose = { position: Vector3; target: Vector3; fov: number };
-type Part = { object: Object3D; grow: Grow; surface?: Surface };
-type Rig = { parts: Record<string, Part[]>; hinge?: Object3D; led?: MeshStandardMaterial };
+type Part = { object: Object3D; grow: Grow };
+type Layer = { name: string; beat: string; from: number; to: number; motion: 'grow' | 'slide' };
+type Instance = { centre: Vector3; size: Vector3; axis: number; inward: Vector3 };
+type LayerRig = Layer & { mesh: InstancedMesh; instances: Instance[]; shown: number };
+type Rig = { layers: LayerRig[]; parts: Record<string, Part[]>; hinge?: Object3D; led?: MeshStandardMaterial };
 
 const m = (mm: number) => mm / 1000;
 const beats = site.story.beats.map((beat) => beat.id);
@@ -32,8 +46,41 @@ const mix = (a: Pose, b: Pose, t: number): Pose => ({
   fov: a.fov + (b.fov - a.fov) * t,
 });
 
-const build: Record<Surface, [number, number]> = { back: [0, 0.45], left: [0.15, 0.6], right: [0.3, 0.75], ceiling: [0.55, 1] };
-const lining: Record<Surface, [number, number]> = { ceiling: [0, 0.4], back: [0.3, 0.7], left: [0.45, 0.85], right: [0.6, 1] };
+const layers: Layer[] = [
+  { name: 'frame', beat: 'frame', from: 0, to: 0.55, motion: 'grow' },
+  { name: 'insulation', beat: 'frame', from: 0.45, to: 1, motion: 'slide' },
+  { name: 'foil', beat: 'foil', from: 0, to: 0.55, motion: 'grow' },
+  { name: 'battens', beat: 'foil', from: 0.45, to: 1, motion: 'grow' },
+  { name: 'boards', beat: 'lining', from: 0, to: 1, motion: 'slide' },
+];
+const slide = 0.3;
+const matrix = new Matrix4();
+const position = new Vector3();
+const scale = new Vector3();
+
+/**
+ * Davhargiin yavtsaar (0–1) ed angi bur ooriin eeljind hodolno: daraallaaraa ehelj, neg zereg 6 orchim ni hodolj baina.
+ * grow: hamgiin urt tenhlegiinhee daguu osno; slide: oroonii dotroos hana ruu shiljij bairandaa suuna.
+ */
+function placeLayer({ mesh, instances, motion }: LayerRig, amount: number) {
+  const span = Math.min(0.4, 6 / instances.length);
+  instances.forEach((instance, i) => {
+    const start = instances.length > 1 ? (i / (instances.length - 1)) * (1 - span) : 0;
+    const t = smooth(within(amount, start, start + span));
+    position.copy(instance.centre);
+    scale.copy(instance.size).multiplyScalar(t > 0 ? 1 : 0);
+    if (motion === 'grow') {
+      const length = instance.size.getComponent(instance.axis);
+      scale.setComponent(instance.axis, length * t);
+      position.setComponent(instance.axis, instance.centre.getComponent(instance.axis) - (length * (1 - t)) / 2);
+    } else {
+      position.addScaledVector(instance.inward, slide * (1 - t));
+    }
+    mesh.setMatrixAt(i, matrix.makeScale(scale.x, scale.y, scale.z).setPosition(position));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.visible = amount > 0;
+}
 
 /**
  * Kameriin zam: alham bur deerh bairlal, harah tseg, fov. Bosoo (utas) bolon hevtee (computer) delgetsend tusdaa
@@ -101,8 +148,8 @@ type Refs = {
 };
 
 /**
- * Guilgeltiig ugsraltiin daraalal bolgono: ScrollTrigger yavtsiig (0–1) gargaj, frame burt davharga bur gadarguu
- * buriin daraallaar osch, haalga neegdej, gerel dulaarch, kamer zamaaraa yavna; HTML tailbariig ch end idevhjuulne.
+ * Guilgeltiig ugsraltiin daraalal bolgono: ScrollTrigger yavtsiig (0–1) gargaj, frame burt davhargiin ed angi neg negeeree
+ * bairandaa orj, suudal zuuh osch, haalga neegdej, gerel dulaarch, kamer zamaaraa yavna; HTML tailbariig ch idevhjuulne.
  */
 function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room; palette: RoomPalette }) {
   const root = useRef<Group>(null);
@@ -129,16 +176,20 @@ function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room
     const model = root.current;
     if (!model) return;
     const parts = (name: string): Part[] =>
-      (model.getObjectByName(name)?.children ?? []).map((object) => ({
-        object,
-        grow: object.userData.grow as Grow,
-        surface: object.userData.surface as Surface | undefined,
+      (model.getObjectByName(name)?.children ?? []).map((object) => ({ object, grow: object.userData.grow as Grow }));
+    const rigLayers = layers.flatMap((layer): LayerRig[] => {
+      const mesh = model.getObjectByName(layer.name);
+      if (!(mesh instanceof InstancedMesh)) return [];
+      const instances = (mesh.userData.shapes as PieceShape[]).map((shape) => ({
+        ...shape,
+        axis: [shape.size.x, shape.size.y, shape.size.z].indexOf(Math.max(shape.size.x, shape.size.y, shape.size.z)),
       }));
+      return [{ ...layer, mesh, instances, shown: -1 }];
+    });
     const ledMesh = model.getObjectByName('led')?.children[0]?.children.find((child): child is Mesh => child instanceof Mesh);
     rig.current = {
-      parts: Object.fromEntries(
-        ['frame', 'foil', 'lining', 'benches', 'heater', 'led', 'front', 'door'].map((name) => [name, parts(name)]),
-      ),
+      layers: rigLayers,
+      parts: Object.fromEntries(['benches', 'heater', 'led', 'front', 'door'].map((name) => [name, parts(name)])),
       hinge: model.getObjectByName('door'),
       led: ledMesh?.material as MeshStandardMaterial | undefined,
     };
@@ -146,7 +197,7 @@ function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room
       object.visible = true;
     });
     gl.compile(scene, camera);
-  }, [camera, gl, scene]);
+  }, [camera, gl, room, scene]);
 
   useLayoutEffect(() => {
     const trackElement = track.current;
@@ -198,16 +249,13 @@ function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room
         part.object.visible = amount > 0;
       }
     };
-    const growBySurface = (list: Part[], amount: number, ranges: Record<Surface, [number, number]>) => {
-      for (const part of list) {
-        const [from, to] = ranges[part.surface ?? 'back'];
-        grow([part], within(amount, from, to));
+    for (const layer of current.layers) {
+      const amount = within(local(layer.beat), layer.from, layer.to);
+      if (amount !== layer.shown) {
+        layer.shown = amount;
+        placeLayer(layer, amount);
       }
-    };
-
-    growBySurface(current.parts.frame, local('frame'), build);
-    growBySurface(current.parts.foil, local('foil'), build);
-    growBySurface(current.parts.lining, local('lining'), lining);
+    }
     const furnish = local('furnish');
     grow(current.parts.benches, within(furnish, 0, 0.35));
     grow(current.parts.heater, within(furnish, 0.3, 0.55));
@@ -257,6 +305,7 @@ export function RoomAssembly({ room, track, stage, captions, onReady }: Props) {
     () => ({
       shell: cssColor('--color-surface'),
       frame: cssColor('--color-muted'),
+      insulation: cssColor('--color-line'),
       foil: cssColor('--color-paper'),
       lining: cssColor('--color-wood'),
       heater: cssColor('--color-ink'),
@@ -272,7 +321,7 @@ export function RoomAssembly({ room, track, stage, captions, onReady }: Props) {
       frameloop="demand"
       dpr={[1, maxPixelRatio()]}
       resize={{ scroll: false }}
-      camera={{ fov: 30, near: 0.05, far: 100 }}
+      camera={{ fov: 30, near: 0.2, far: 50 }}
       onCreated={onReady}
     >
       <Assembly room={room} palette={palette} track={track} stage={stage} captions={captions} />

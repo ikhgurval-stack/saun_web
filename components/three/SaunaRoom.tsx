@@ -1,13 +1,14 @@
 'use client';
 
-import { useMemo } from 'react';
-import { BoxGeometry, EdgesGeometry, LineBasicMaterial, MeshStandardMaterial, type Color } from 'three';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { BoxGeometry, Color, EdgesGeometry, LineBasicMaterial, Matrix4, MeshStandardMaterial, Vector3, type InstancedMesh } from 'three';
 import type { Room } from '@/data/rooms';
-import { roomLayout, type Box, type Slab as LayerSlab } from '@/data/roomLayout';
+import { roomLayout, type Box, type Piece, type Surface } from '@/data/roomLayout';
 
 export type RoomPalette = {
   shell: Color;
   frame: Color;
+  insulation: Color;
   foil: Color;
   lining: Color;
   heater: Color;
@@ -17,16 +18,43 @@ export type RoomPalette = {
 };
 
 export type Grow = 'x' | 'y' | 'z' | 'y-down';
+export type PieceShape = { centre: Vector3; size: Vector3; inward: Vector3 };
 
 type Vec3 = [number, number, number];
 
 const m = (mm: number) => mm / 1000;
+const seal = 0.0001;
+const sheet = 0.000001;
+const unitBox = new BoxGeometry(1, 1, 1);
+const inward: Record<Surface, Vector3> = {
+  back: new Vector3(0, 0, 1),
+  left: new Vector3(1, 0, 0),
+  right: new Vector3(-1, 0, 0),
+  ceiling: new Vector3(0, -1, 0),
+};
+const shapeOf = ({ surface, box }: Piece, flat: boolean): PieceShape => {
+  const direction = inward[surface];
+  const centre = new Vector3(m(box.x0 + box.x1) / 2, m(box.y0 + box.y1) / 2, m(box.z0 + box.z1) / 2);
+  const size = new Vector3(m(box.x1 - box.x0), m(box.y1 - box.y0), m(box.z1 - box.z0));
+  if (flat) {
+    const axis = direction.x ? 'x' : direction.y ? 'y' : 'z';
+    centre[axis] += (direction[axis] * size[axis]) / 2;
+    size[axis] = sheet;
+  } else {
+    size.addScalar(seal);
+  }
+  return { centre, size, inward: direction };
+};
+const tone = (i: number) => {
+  const noise = Math.sin(i * 12.9898) * 43758.5453;
+  return 0.94 + 0.08 * (noise - Math.floor(noise));
+};
 
 /**
  * Neg saaral hairtsag (hemjee mm-eer). Grow tenhlegiin daguu 0-ees buten hurtel osgoj haruuldag tul pivot ni
- * osoltiin ehlel deer baina; grow, surface-iig userData-d hadgalj RoomAssembly ashiglana.
+ * osoltiin ehlel deer baina; grow-g userData-d hadgalj RoomAssembly ashiglana.
  */
-function Slab({ box, grow, surface, material, edge }: { box: Box; grow: Grow; surface?: string; material: MeshStandardMaterial; edge: LineBasicMaterial }) {
+function Slab({ box, grow, material, edge }: { box: Box; grow: Grow; material: MeshStandardMaterial; edge: LineBasicMaterial }) {
   const { geometry, edges, pivot, offset } = useMemo(() => {
     const centre: Vec3 = [m((box.x0 + box.x1) / 2), m((box.y0 + box.y1) / 2), m((box.z0 + box.z1) / 2)];
     const pivot: Vec3 = [
@@ -44,7 +72,7 @@ function Slab({ box, grow, surface, material, edge }: { box: Box; grow: Grow; su
   }, [box, grow]);
 
   return (
-    <group position={pivot} userData={{ grow, surface }}>
+    <group position={pivot} userData={{ grow }}>
       <mesh geometry={geometry} material={material} position={offset} />
       <lineSegments geometry={edges} material={edge} position={offset} />
     </group>
@@ -52,8 +80,53 @@ function Slab({ box, grow, surface, material, edge }: { box: Box; grow: Grow; su
 }
 
 /**
- * C-giin parametrt oroo saaral hairtsgaar: huuchin bulan, karkas, folga, dotorlogoo, suudal, zuuh, LED, shilen urd hana,
- * haalga. Buleg bur nertei bogood RoomAssembly tedniig guilgeltiin daraallaar osgono.
+ * Davtagdah ed angiig (bagana, dulaalga, folga, mod, banz) neg InstancedMesh-eer zurna: davharga bur neg draw call.
+ * Zaagaar ar tal tseg tseg bolj haragdahgui baihaar hemjeeg 0.1 mm tomruulna; nimgen folgiig (flat) oroonii talaasaa
+ * huudas bolgoj zurna. tones ued banz bur ongoor ylgaatai; RoomAssembly userData.shapes-ees unshij hodolgono.
+ */
+function Pieces({
+  name,
+  pieces,
+  material,
+  flat = false,
+  tones = false,
+}: {
+  name: string;
+  pieces: Piece[];
+  material: MeshStandardMaterial;
+  flat?: boolean;
+  tones?: boolean;
+}) {
+  const mesh = useRef<InstancedMesh>(null);
+  const shapes = useMemo(() => pieces.map((piece) => shapeOf(piece, flat)), [pieces, flat]);
+
+  useLayoutEffect(() => {
+    const target = mesh.current;
+    if (!target) return;
+    const matrix = new Matrix4();
+    const color = new Color();
+    shapes.forEach(({ centre, size }, i) => {
+      target.setMatrixAt(i, matrix.makeScale(size.x, size.y, size.z).setPosition(centre));
+      if (tones) target.setColorAt(i, color.setScalar(tone(i)));
+    });
+    target.instanceMatrix.needsUpdate = true;
+    if (target.instanceColor) target.instanceColor.needsUpdate = true;
+  }, [shapes, tones]);
+
+  return (
+    <instancedMesh
+      ref={mesh}
+      name={name}
+      args={[unitBox, material, shapes.length]}
+      frustumCulled={false}
+      userData={{ shapes }}
+    />
+  );
+}
+
+/**
+ * C-giin parametrt oroo: huuchin bulan, karkas, dulaalga, folga, agaariin zainii mod, dotorlogoonii banz, suudal, zuuh,
+ * LED, shilen urd hana, haalga. Heseg bur nertei bogood RoomAssembly tedniig guilgeltiin daraallaar haruulna.
  */
 export function SaunaRoom({ room, palette }: { room: Room; palette: RoomPalette }) {
   const layout = useMemo(() => roomLayout(room), [room]);
@@ -61,6 +134,7 @@ export function SaunaRoom({ room, palette }: { room: Room; palette: RoomPalette 
     () => ({
       shell: new MeshStandardMaterial({ color: palette.shell, roughness: 1 }),
       frame: new MeshStandardMaterial({ color: palette.frame, roughness: 1 }),
+      insulation: new MeshStandardMaterial({ color: palette.insulation, roughness: 1 }),
       foil: new MeshStandardMaterial({ color: palette.foil, roughness: 0.4, metalness: 0.4 }),
       lining: new MeshStandardMaterial({ color: palette.lining, roughness: 0.9 }),
       heater: new MeshStandardMaterial({ color: palette.heater, roughness: 0.6 }),
@@ -70,17 +144,6 @@ export function SaunaRoom({ room, palette }: { room: Room; palette: RoomPalette 
     }),
     [palette],
   );
-  const layer = (slabs: LayerSlab[], material: MeshStandardMaterial, walls: Grow) =>
-    slabs.map((slab) => (
-      <Slab
-        key={slab.surface}
-        box={slab.box}
-        grow={slab.surface === 'ceiling' ? 'z' : walls}
-        surface={slab.surface}
-        material={material}
-        edge={materials.edge}
-      />
-    ));
 
   const { hinge, leaf } = useMemo(() => {
     const { door } = layout;
@@ -98,9 +161,11 @@ export function SaunaRoom({ room, palette }: { room: Room; palette: RoomPalette 
           <Slab key={i} box={box} grow="y" material={materials.shell} edge={materials.edge} />
         ))}
       </group>
-      <group name="frame">{layer(layout.frame, materials.frame, 'y')}</group>
-      <group name="foil">{layer(layout.foil, materials.foil, 'y')}</group>
-      <group name="lining">{layer(layout.lining, materials.lining, 'y-down')}</group>
+      <Pieces name="frame" pieces={layout.frame} material={materials.frame} />
+      <Pieces name="insulation" pieces={layout.insulation} material={materials.insulation} />
+      <Pieces name="foil" pieces={layout.foil} material={materials.foil} flat />
+      <Pieces name="battens" pieces={layout.battens} material={materials.frame} />
+      <Pieces name="boards" pieces={layout.boards} material={materials.lining} tones />
       <group name="benches">
         {layout.benches.map((box, i) => (
           <Slab key={i} box={box} grow="x" material={materials.lining} edge={materials.edge} />

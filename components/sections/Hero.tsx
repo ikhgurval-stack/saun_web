@@ -133,7 +133,7 @@ function HeroRoom() {
     airGap: room.layers.airGap,
     lining: room.layers.lining,
     board: room.liningBoardWidth,
-    boards: layout.boardCount,
+    boards: layout.boards.length,
     tiers: room.tiers.length,
     kw: room.heater.kw,
     heater: site.heaters[room.heater.type].toLowerCase(),
