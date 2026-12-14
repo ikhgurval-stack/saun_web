@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import { ExplodedView } from '@/components/three/ExplodedView';
 import { RoomDrawing } from '@/components/three/RoomDrawing';
 import { RoomStory } from '@/components/three/RoomStory';
@@ -78,47 +77,10 @@ function HeroModel() {
 }
 
 /**
- * B-giin tom zurag; ireh hurtel zagalmai temdeg haragdana. overflow-hidden ni scroll container bolj parallax-iig
- * evdeh tul overflow-clip hereglesen.
+ * B, C-giin ugsraltiin 3D, alham buriin tailbartai (B-d zurag ch). Tailbariin bichveriig site.story-oos avch {width}
+ * met temdgiig oroonii ogogdloos boglono; hero.room-d zaasan oroo esvel temdgiin utga baihgui bol build zogsono.
  */
-function HeroPhoto() {
-  return (
-    <div className="relative mt-12 aspect-4/5 overflow-clip bg-wood md:mt-16 md:aspect-16/9">
-      <div data-parallax className="absolute inset-0">
-        {hero.image ? (
-          <Image
-            src={hero.image.src}
-            alt={hero.image.alt}
-            fill
-            preload
-            sizes="(min-width: 80rem) 76rem, 100vw"
-            className="object-cover"
-          />
-        ) : (
-          <>
-            <svg
-              aria-hidden="true"
-              className="absolute inset-0 size-full text-ink/15"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-            >
-              <path d="M0 0L100 100M100 0L0 100" stroke="currentColor" vectorEffect="non-scaling-stroke" />
-            </svg>
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="type-label bg-wood px-2">{site.labels.photo}</span>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * C-giin ugsraltiin 3D, alham buriin tailbartai. Tailbariin bichveriig site.story-oos avch {width} met temdgiig oroonii
- * ogogdloos boglono; hero.room-d zaasan oroo esvel temdgiin utga baihgui bol build zogsono.
- */
-function HeroRoom() {
+function HeroRoom({ variant }: { variant: 'b' | 'c' }) {
   const room = rooms.find((item) => item.id === hero.room);
   if (!room) {
     throw new Error(`hero.room "${hero.room}" is not a room in data/rooms.ts`);
@@ -147,11 +109,13 @@ function HeroRoom() {
       }
       return String(values[key]);
     }),
+    photo: beat.photo,
   }));
+  const skipTo = variant === 'b' ? site.sections.process.id : site.sections.about.id;
 
   return (
     <div className="mt-12 md:mt-16">
-      <RoomStory room={room} captions={captions} skipTo={site.sections.about.id}>
+      <RoomStory variant={variant} room={room} captions={captions} skipTo={skipTo}>
         <RoomDrawing room={room} />
       </RoomStory>
     </div>
@@ -159,7 +123,8 @@ function HeroRoom() {
 }
 
 /**
- * Nuur heseg: garchig, tovch, door ni huvilbariin durslel (A: zadrah torhon saun, B: tom zurag, C: ugsraltiin 3D).
+ * Nuur heseg: garchig, tovch, door ni huvilbariin durslel (A: zadrah torhon saun, B: delgets duuren ugsraltiin 3D,
+ * C: ugsraltiin 3D). B-giin 3D Container-ees gadna tul delgetsiin hoyor zahad hurne.
  */
 export function Hero({ variant }: Props) {
   return (
@@ -176,9 +141,9 @@ export function Hero({ variant }: Props) {
           </div>
         </div>
         {variant === 'a' && <HeroModel />}
-        {variant === 'b' && <HeroPhoto />}
-        {variant === 'c' && <HeroRoom />}
+        {variant === 'c' && <HeroRoom variant="c" />}
       </Container>
+      {variant === 'b' && <HeroRoom variant="b" />}
     </section>
   );
 }

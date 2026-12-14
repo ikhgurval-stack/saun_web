@@ -29,6 +29,8 @@ gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 type Vec3 = [number, number, number];
+type Rect = { x: number; y: number; width: number; height: number };
+type View = { width: number; height: number; frame: Rect };
 type Pose = { position: Vector3; target: Vector3; fov: number };
 type Part = { object: Object3D; grow: Grow };
 type Layer = { name: string; beat: string; from: number; to: number; motion: 'grow' | 'slide' };
@@ -84,17 +86,17 @@ function placeLayer({ mesh, instances, motion }: LayerRig, amount: number) {
 
 /**
  * Kameriin zam: alham bur deerh bairlal, harah tseg, fov. Bosoo (utas) bolon hevtee (computer) delgetsend tusdaa
- * zamtai; zai ni oroo buten bagtahaar delgetsiin haritsaanaas bodogdono, suuliin hoyor tseg ni haalganii omno ba dotor.
+ * zamtai; zai ni oroo frame-d buten bagtahaar bodogdono, suuliin hoyor tseg ni haalganii omno ba dotor.
  */
-function cameraPoses(room: Room, aspect: number): Pose[] {
+function cameraPoses(room: Room, view: View): Pose[] {
   const layout = roomLayout(room);
   const width = m(room.width);
   const depth = m(room.depth);
   const height = m(room.height);
-  const portrait = aspect < 1;
+  const portrait = view.width < view.height;
   const fov = portrait ? 40 : 30;
-  const half = MathUtils.degToRad(fov / 2);
-  const fit = Math.min(half, Math.atan(Math.tan(half) * aspect));
+  const spread = Math.min(view.frame.width, view.frame.height) / view.height;
+  const fit = Math.atan(Math.tan(MathUtils.degToRad(fov / 2)) * spread);
   const distance = Math.hypot(width, depth, height) / 2 / Math.sin(fit);
 
   const orbit = (azimuth: number, eye: number, look: number, scale: number): Pose => {
@@ -145,20 +147,62 @@ type Refs = {
   track: RefObject<HTMLDivElement | null>;
   stage: RefObject<HTMLDivElement | null>;
   captions: RefObject<HTMLOListElement | null>;
+  frame?: RefObject<HTMLDivElement | null>;
 };
+
+/**
+ * Oroog kadrlah talbai (frame), ogoogui bol canvas buten. Kamer frame-iin tov ruu harahaar setViewOffset-eer proektsiig
+ * shiljuulne; B-d kart oroog halhlahgui. Hemjee oorchlogdoh burt ResizeObserver dahin hemjine.
+ */
+function useView(frame: Refs['frame']) {
+  const { camera, gl, invalidate } = useThree();
+  const [view, setView] = useState<View | null>(null);
+
+  useLayoutEffect(() => {
+    const canvas = gl.domElement;
+    const target = frame?.current ?? canvas;
+    const measure = () => {
+      const outer = canvas.getBoundingClientRect();
+      const inner = target.getBoundingClientRect();
+      if (!outer.width || !outer.height) return;
+      setView({
+        width: outer.width,
+        height: outer.height,
+        frame: { x: inner.left - outer.left, y: inner.top - outer.top, width: inner.width, height: inner.height },
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [frame, gl]);
+
+  useLayoutEffect(() => {
+    if (!view) return;
+    const { width, height, frame: box } = view;
+    const shiftX = width / 2 - (box.x + box.width / 2);
+    const shiftY = height / 2 - (box.y + box.height / 2);
+    (camera as PerspectiveCamera).setViewOffset(width, height, shiftX, shiftY, width, height);
+    invalidate();
+  }, [camera, invalidate, view]);
+
+  return view;
+}
 
 /**
  * Guilgeltiig ugsraltiin daraalal bolgono: ScrollTrigger yavtsiig (0–1) gargaj, frame burt davhargiin ed angi neg negeeree
  * bairandaa orj, suudal zuuh osch, haalga neegdej, gerel dulaarch, kamer zamaaraa yavna; HTML tailbariig ch idevhjuulne.
  */
-function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room; palette: RoomPalette }) {
+function Assembly({ room, palette, track, stage, captions, frame }: Refs & { room: Room; palette: RoomPalette }) {
   const root = useRef<Group>(null);
   const ambient = useRef<AmbientLight>(null);
   const rig = useRef<Rig | null>(null);
   const state = useRef({ progress: 0 });
   const [dimensions, setDimensions] = useState(true);
-  const { camera, gl, invalidate, scene, size } = useThree();
-  const poses = useMemo(() => cameraPoses(room, size.width / size.height), [room, size.width, size.height]);
+  const { camera, gl, invalidate, scene } = useThree();
+  const view = useView(frame);
+  const poses = useMemo(() => (view ? cameraPoses(room, view) : null), [room, view]);
 
   const lines = useMemo(() => {
     const width = m(room.width);
@@ -209,8 +253,10 @@ function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room
     const sync = () => {
       const beat = Math.min(beats.length - 1, Math.floor(state.current.progress * beats.length));
       if (beat !== active) {
-        items[active]?.removeAttribute('data-active');
-        items[beat]?.setAttribute('data-active', '');
+        items.forEach((item, i) => {
+          item.toggleAttribute('data-active', i === beat);
+          item.toggleAttribute('data-past', i < beat);
+        });
         active = beat;
         setDimensions(beat === 0);
       }
@@ -233,13 +279,16 @@ function Assembly({ room, palette, track, stage, captions }: Refs & { room: Room
     });
     return () => {
       context.revert();
-      items.forEach((item, i) => item.toggleAttribute('data-active', i === 0));
+      items.forEach((item, i) => {
+        item.toggleAttribute('data-active', i === 0);
+        item.removeAttribute('data-past');
+      });
     };
   }, [captions, invalidate, stage, track]);
 
   useFrame(() => {
     const current = rig.current;
-    if (!current) return;
+    if (!current || !poses) return;
     const progress = state.current.progress;
     const beat = progress * beats.length;
     const local = (id: string) => Math.min(1, Math.max(0, beat - beats.indexOf(id)));
@@ -297,10 +346,10 @@ type Props = Refs & {
 };
 
 /**
- * C-giin 3D (three.js, GSAP): ugsraltiin tuuh. Tom module tul RoomStory uuniig huudas achaalagdsanii daraa tatna;
+ * B, C-giin 3D (three.js, GSAP): ugsraltiin tuuh. Tom module tul RoomStory uuniig huudas achaalagdsanii daraa tatna;
  * pixel nygt utsand 1.5 hurtel, frameloop demand, scroll burt Canvas-iin hemjee shalgahgui (resize.scroll false).
  */
-export function RoomAssembly({ room, track, stage, captions, onReady }: Props) {
+export function RoomAssembly({ room, track, stage, captions, frame, onReady }: Props) {
   const palette = useMemo<RoomPalette>(
     () => ({
       shell: cssColor('--color-surface'),
@@ -324,7 +373,7 @@ export function RoomAssembly({ room, track, stage, captions, onReady }: Props) {
       camera={{ fov: 30, near: 0.2, far: 50 }}
       onCreated={onReady}
     >
-      <Assembly room={room} palette={palette} track={track} stage={stage} captions={captions} />
+      <Assembly room={room} palette={palette} track={track} stage={stage} captions={captions} frame={frame} />
     </Canvas>
   );
 }

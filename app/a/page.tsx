@@ -18,7 +18,7 @@ export default function VariantA() {
         <Hero variant="a" />
         <About />
         <Services />
-        <Models variant="a" />
+        <Models />
         <Projects />
         <Process />
         <Materials />

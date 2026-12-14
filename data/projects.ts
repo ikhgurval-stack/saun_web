@@ -8,7 +8,7 @@ export type Project = {
 };
 
 export const projects: Project[] = [
-  { id: 'terelj', title: 'ТС-30, саравчтай', location: 'Тэрэлж', year: 2025, example: true },
-  { id: 'ulaanbaatar', title: 'ТС-24', location: 'Улаанбаатар', year: 2025, example: true },
-  { id: 'khentii', title: 'ТС-40, саравчтай', location: 'Хэнтий аймаг', year: 2024, example: true },
+  { id: 'terelj', title: 'Зуслангийн байшингийн саун', location: 'Тэрэлж', year: 2025, example: true },
+  { id: 'ulaanbaatar', title: 'Оффисын саун', location: 'Улаанбаатар', year: 2025, example: true },
+  { id: 'khentii', title: 'Зочид буудлын саун', location: 'Хэнтий аймаг', year: 2024, example: true },
 ];

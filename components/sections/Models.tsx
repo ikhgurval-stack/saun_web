@@ -1,5 +1,3 @@
-import { ModelViewer } from '@/components/three/ModelViewer';
-import { SaunaDrawing } from '@/components/three/SaunaDrawing';
 import { ExampleTag } from '@/components/ui/ExampleTag';
 import { diameter, mm, nbsp, pieces, size } from '@/components/ui/format';
 import { Section } from '@/components/ui/Section';
@@ -26,27 +24,15 @@ function rows(sauna: Sauna): [string, string][] {
   ];
 }
 
-type Props = {
-  variant: 'a' | 'b';
-};
-
 /**
  * Zagvar buriin kartand tehnikiin uzuuleltiin husnegt; subgrid tul utgiin bagana saitiin grid-tei zeregtsene.
- * B-d husnegtiin deer jijig 3D haragdana.
  */
-export function Models({ variant }: Props) {
+export function Models() {
   return (
     <Section {...site.sections.models}>
       <ul className="grid-site gap-y-12">
         {saunas.map((sauna) => (
           <li key={sauna.id} data-reveal className="col-span-4 grid grid-cols-subgrid md:col-span-6 lg:col-span-4">
-            {variant === 'b' && (
-              <div className="col-span-full mb-6">
-                <ModelViewer sauna={sauna}>
-                  <SaunaDrawing sauna={sauna} />
-                </ModelViewer>
-              </div>
-            )}
             <div className="col-span-full flex items-baseline justify-between gap-4">
               <h3 className="type-h3">{sauna.name}</h3>
               {sauna.example && <ExampleTag />}
